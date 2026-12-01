@@ -24,6 +24,7 @@ MAX_DEPTH = 30  # folder levels shown in a path
 # Google sends the change feed ~50 records a page whatever pageSize asks for: this covers 250,000 changes,
 # e.g. the deletions from emptying a big trash, in one report.
 MAX_CHANGE_PAGES = 5000
+CHANGES_DEADLINE = 900  # seconds: stop paging and carry on tomorrow
 
 
 class DriveError(Exception):
@@ -70,29 +71,43 @@ class Changes:
         return self.files + self.folders + self.trashed + self.removed
 
 
+def _verdict(c: dict, since: str) -> tuple[str, bool] | None:
+    """One change record as (kind, new); None for records that aren't files."""
+    if c.get("changeType", "file") != "file" or not c.get("fileId"):
+        return None
+    f = c.get("file")
+    if c.get("removed") or not f:
+        return "removed", False
+    if f.get("trashed"):
+        return "trashed", False
+    new = bool(since) and (f.get("createdTime") or "") >= since
+    return ("folder" if f.get("mimeType") == FOLDER else "file"), new
+
+
+def _tally(last: dict[str, tuple[str, bool]]) -> Changes:
+    out = Changes()
+    for kind, new in last.values():
+        if kind == "removed":
+            out.removed += 1
+        elif kind == "trashed":
+            out.trashed += 1
+        elif kind == "folder":
+            out.folders += 1
+            out.new_folders += new
+        else:
+            out.files += 1
+            out.new_files += new
+    return out
+
+
 def count(changes: list[dict], since: str) -> Changes:
     """Tally Drive change records. `since` is an RFC 3339 time: items created after it count as new."""
-    last: dict[str, dict] = {}
+    last: dict[str, tuple[str, bool]] = {}
     for c in changes:
-        if c.get("changeType", "file") == "file" and c.get("fileId"):
-            last[c["fileId"]] = c
-    out = Changes()
-    for c in last.values():
-        f = c.get("file")
-        if c.get("removed") or not f:
-            out.removed += 1
-        elif f.get("trashed"):
-            out.trashed += 1
-        else:
-            folder = f.get("mimeType") == FOLDER
-            new = bool(since) and (f.get("createdTime") or "") >= since
-            if folder:
-                out.folders += 1
-                out.new_folders += new
-            else:
-                out.files += 1
-                out.new_files += new
-    return out
+        v = _verdict(c, since)
+        if v:
+            last[c["fileId"]] = v
+    return _tally(last)
 
 
 class Drive:
@@ -132,7 +147,7 @@ class Drive:
                 self._token = ""  # expired early: sign in again once
                 continue
             if r.status_code in (429, 500, 502, 503, 504) and attempt < 2:
-                time.sleep(2 ** attempt * 5)
+                time.sleep(_retry_wait(r, attempt))
                 continue
             if not r.ok:
                 reason = (_json(r).get("error") or {}).get("message", "") if r.content else ""
@@ -150,21 +165,25 @@ class Drive:
 
     def changes(self, token: str, since: str) -> Changes:
         """Every change after `token`, counted; the result's token is where tomorrow starts."""
-        records, page = [], token
+        last: dict[str, tuple[str, bool]] = {}  # file id -> its latest verdict, so memory stays small
+        page, deadline = token, time.monotonic() + CHANGES_DEADLINE
         for _ in range(MAX_CHANGE_PAGES):
             body = self._call("GET", "/changes", {
                 "pageToken": page, "pageSize": 1000, "includeRemoved": "true", "spaces": "drive",
                 "fields": "nextPageToken,newStartPageToken,"
                           "changes(changeType,fileId,removed,file(mimeType,trashed,createdTime))"})
-            records += body.get("changes", [])
+            for c in body.get("changes", []):
+                v = _verdict(c, since)
+                if v:
+                    last[c["fileId"]] = v
             if body.get("newStartPageToken"):
-                out = count(records, since)
+                out = _tally(last)
                 out.token = body["newStartPageToken"]
                 return out
             page = body.get("nextPageToken")
-            if not page:
+            if not page or time.monotonic() > deadline:
                 break
-        out = count(records, since)  # too many to finish today: carry on from here tomorrow
+        out = _tally(last)  # too many to finish today: carry on from here tomorrow
         out.token, out.complete = page or token, False
         return out
 
@@ -215,6 +234,16 @@ class Drive:
     def empty_trash(self) -> None:
         """Permanently deletes everything this account owns in its trash."""
         self._call("DELETE", "/files/trash")
+
+
+def _retry_wait(r: requests.Response, attempt: int) -> float:
+    """Honour Retry-After on a 429 (capped at a minute); otherwise back off 5 s, then 10 s."""
+    if r.status_code == 429:
+        try:
+            return min(max(float((getattr(r, "headers", None) or {}).get("Retry-After", "")), 0), 60)
+        except (TypeError, ValueError):
+            pass
+    return 2 ** attempt * 5
 
 
 def _json(r: requests.Response) -> dict:

@@ -57,7 +57,20 @@ def usage_line(q: Quota) -> str:
 
 def code(text: str) -> str:
     """Inline code, so names with * or _ show as they are."""
-    return "`" + text.replace("`", "'") + "`"
+    return "`" + " ".join(text.replace("`", "'").split()) + "`"
+
+
+def clean(text: str, n: int = 60) -> str:
+    """File names come from outside: no control characters or line breaks, and short."""
+    return "".join(ch if ch.isprintable() else " " for ch in " ".join(str(text).split()))[:n]
+
+
+def safe_report(report) -> dict | None:
+    out = dict(report)
+    if out.get("largest"):
+        out["largest"] = [{**f, "name": clean(f.get("name", "")), "path": clean(f.get("path", ""), 120)}
+                          for f in out["largest"]]
+    return out or None
 
 
 def largest_lines(files: list[dict]) -> list[str]:
@@ -243,7 +256,7 @@ class Agent:
         return {"limit": size(q.limit), "used": size(q.usage), "percent": None if q.percent is None else round(q.percent, 1),
                 "drive": size(q.drive), "trash": size(q.trash), "trash_bytes": q.trash,
                 "over_limit": self.over(q), "limit_percent": self.cfg.usage_percent,
-                "last_report": dict(self.state["report"]) or None}
+                "last_report": safe_report(self.state["report"])}
 
     def empty_trash(self) -> dict:
         """Run only through the approval policy (destructive tool)."""

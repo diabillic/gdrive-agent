@@ -421,3 +421,37 @@ def test_config_rejects(monkeypatch, extra, message):
 def test_utc_stamp_compares_with_drive_times():
     assert utc_stamp(0) == "1970-01-01T00:00:00.000Z"
     assert "2026-11-07T20:00:00.123Z" > utc_stamp(ts("2026-11-07T12:00") - 0)  # format check only
+
+
+# --- Hardening ---
+
+def test_drive_changes_stops_at_the_time_deadline(monkeypatch):
+    monkeypatch.setattr(drive_mod, "CHANGES_DEADLINE", -1)
+    s = FakeSession(Resp(200, {"access_token": "a"}), [
+        Resp(200, {"changes": [change("a", removed=True)], "nextPageToken": "p2"}),
+        Resp(200, {"changes": [change("b", removed=True)], "nextPageToken": "p3"}),
+    ])
+    out = Drive("id", "secret", "refresh", s).changes("start", "")
+    assert (out.removed, out.token, out.complete) == (1, "p2", False)
+
+
+def test_drive_honours_retry_after_on_429(monkeypatch):
+    waits = []
+    monkeypatch.setattr(drive_mod.time, "sleep", waits.append)
+    limited = Resp(429, {})
+    limited.headers = {"Retry-After": "17"}
+    s = FakeSession(Resp(200, {"access_token": "a"}), [limited, Resp(200, {"storageQuota": {}})])
+    Drive("id", "secret", "refresh", s).quota()
+    assert waits == [17.0]
+
+
+def test_status_report_names_are_cleaned(tmp_path):
+    agent, _ = make(tmp_path)
+    agent.state["report"].update(largest=[{"name": "a\nb\x1b[31m" + "x" * 100, "size": "1 GB", "path": "p\nq"}])
+    f = agent.status()["last_report"]["largest"][0]
+    assert "\n" not in f["name"] and "\x1b" not in f["name"] and len(f["name"]) <= 60 and f["path"] == "p q"
+
+
+def test_code_helper_collapses_whitespace():
+    from gdrive_agent.__main__ import code
+    assert code("a\nb\t c") == "`a b c`"
