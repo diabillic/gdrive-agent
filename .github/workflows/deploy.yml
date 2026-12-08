@@ -66,14 +66,14 @@ jobs:
           AGENT_BUS_TOKEN: ${{ secrets.AGENT_BUS_TOKEN }}
           APPROVAL_NOTIFY_URLS: ${{ secrets.APPROVAL_NOTIFY_URLS }}
         run: |
-          for v in ALERT_RELAY_URL ALERT_TOKEN GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REFRESH_TOKEN NOTIFY_URLS; do
+          for v in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REFRESH_TOKEN NOTIFY_URLS; do
             [ -n "${!v}" ] || { echo "::error::secret $v is required"; exit 1; }
           done
           case "${PRIORITY:-high}" in high|low) ;; *) echo "::error::PRIORITY must be high or low"; exit 1;; esac
           mkdir -p stage/context
           cp -r gdrive_agent requirements.txt Dockerfile .dockerignore stage/context/
           (umask 077; : > stage/agent.env)
-          for v in REPORT_HOUR USAGE_PERCENT TOP_FILES ASSISTANT_USER_ID AGENT_BUS_PORT APPROVAL_MODE GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REFRESH_TOKEN NOTIFY_URLS ASSISTANT_URL AGENT_BUS_TOKEN APPROVAL_NOTIFY_URLS; do
+          for v in ALERT_RELAY_URL ALERT_TOKEN REPORT_HOUR USAGE_PERCENT TOP_FILES ASSISTANT_USER_ID AGENT_BUS_PORT APPROVAL_MODE GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REFRESH_TOKEN NOTIFY_URLS ASSISTANT_URL AGENT_BUS_TOKEN APPROVAL_NOTIFY_URLS; do
             if [ -n "${!v}" ]; then printf '%s=%s\n' "$v" "${!v}" >> stage/agent.env; fi
           done
           publish=""
