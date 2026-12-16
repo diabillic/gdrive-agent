@@ -1,4 +1,4 @@
-"""Entry point: python -m gdrive_agent [check]
+"""Entry point: python -m gdrive [check]
 
 Once a day: reports Google Drive's storage, its trash, and how many files and folders changed since the
 last report. Over USAGE_PERCENT it asks the assistant to empty the trash, which the operator approves or
@@ -24,7 +24,7 @@ from .findings import Finding
 from .notice import ICONS, Message, Outbox, Section
 from .state import State
 
-log = logging.getLogger("gdrive_agent")
+log = logging.getLogger("gdrive")
 
 TICK = 60
 LOOP_WITHIN = 1800  # a report pages through the day's changes and the whole trash
@@ -228,7 +228,7 @@ class Agent:
                 f"{size(q.trash)}{count}, deleted for good. Please call the gdrive agent's drive_empty_trash tool "
                 "(it takes no arguments) so the operator can Allow or Deny it, then post its result. Nothing else "
                 "is needed.")
-        payload = {"content": text, "username": "gdrive-agent", "avatar_url": AVATAR,
+        payload = {"content": text, "username": "gdrive", "avatar_url": AVATAR,
                    "allowed_mentions": {"users": [self.cfg.assistant_user_id]}}
         try:
             r = self.post(self.cfg.assistant_url, json=payload, params={"wait": "true"}, timeout=15)
@@ -362,7 +362,7 @@ def main() -> None:
     agent = Agent(cfg, state, Outbox(cfg.notify_urls, avatar=AVATAR), drive, runtime)
     if cfg.bus_token and cfg.bus_port:
         approvals = Approvals("gdrive", cfg.approval_notify_urls, mode=cfg.approval_mode)
-        serve_mcp("0.0.0.0", cfg.bus_port, cfg.bus_token, agent.tools(), "gdrive-agent", approvals)
+        serve_mcp("0.0.0.0", cfg.bus_port, cfg.bus_token, agent.tools(), "gdrive", approvals)
         health.endpoint("agent bus", f"http://127.0.0.1:{cfg.bus_port}/health")
     log.info("Starting: daily report at %02d:00, trash prompt over %d%%, assistant=%s, bus=%s", cfg.report_hour,
              cfg.usage_percent, bool(cfg.assistant_url), bool(cfg.bus_token))

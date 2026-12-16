@@ -1,4 +1,4 @@
-# gdrive-agent
+# gdrive
 
 Watches a Google account's storage. Once a day it posts a report to Discord with:
 
@@ -98,7 +98,7 @@ up.
 
 The agent uses your own OAuth client, signed in once as you. The trash call needs the full Drive scope
 (`https://www.googleapis.com/auth/drive`): Google has no narrower scope that allows it. The agent makes only
-the calls in `gdrive_agent/drive.py`: the storage quota, the change feed, a count of trashed items, the
+the calls in `gdrive/drive.py`: the storage quota, the change feed, a count of trashed items, the
 largest files and their folders' names, and emptying the trash.
 
 1. In [Google Cloud Console](https://console.cloud.google.com/), create a project and enable the **Google Drive
@@ -111,9 +111,9 @@ largest files and their folders' names, and emptying the trash.
 4. On a machine with a browser:
 
    ```bash
-   python deploy/google-auth.py client_secret.json | gh secret set GOOGLE_REFRESH_TOKEN -R <you>/gdrive-agent
-   gh secret set GOOGLE_CLIENT_ID -R <you>/gdrive-agent        # the client's id
-   gh secret set GOOGLE_CLIENT_SECRET -R <you>/gdrive-agent    # the client's secret
+   python deploy/google-auth.py client_secret.json | gh secret set GOOGLE_REFRESH_TOKEN -R <you>/gdrive
+   gh secret set GOOGLE_CLIENT_ID -R <you>/gdrive        # the client's id
+   gh secret set GOOGLE_CLIENT_SECRET -R <you>/gdrive    # the client's secret
    ```
 
    The script prints only the refresh token on stdout, so it goes straight into the secret. Delete the JSON
@@ -125,8 +125,8 @@ this fix, and posts again when the sign-in works.
 ## Doing a run by hand
 
 ```bash
-docker exec gdrive-agent python -m gdrive_agent check              # changes nothing, prints today's numbers
-docker exec gdrive-agent touch /var/lib/gdrive-agent/run-now       # a real report, within a minute
+docker exec gdrive python -m gdrive check              # changes nothing, prints today's numbers
+docker exec gdrive touch /var/lib/gdrive/run-now       # a real report, within a minute
 ```
 
 ## Deployment
@@ -134,7 +134,7 @@ docker exec gdrive-agent touch /var/lib/gdrive-agent/run-now       # a real repo
 Every push to `main` runs the tests, then deploys to the Docker host with `agent-deploy`, a small root-owned
 script that builds the image and replaces the container. To run it elsewhere, build the `Dockerfile` and pass the
 settings in `.env.example`. State (the change-feed position, the last report, unsent messages) is in the
-`gdrive-agent-data` volume.
+`gdrive-data` volume.
 
 ### Secrets and variables
 

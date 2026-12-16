@@ -2,12 +2,12 @@ from datetime import datetime
 
 import pytest
 
-from gdrive_agent import drive as drive_mod
-from gdrive_agent.__main__ import Agent, utc_stamp
-from gdrive_agent.bus import Approvals
-from gdrive_agent.config import Config
-from gdrive_agent.drive import FOLDER, AuthRejected, Changes, Drive, DriveError, Quota, count, size
-from gdrive_agent.state import State
+from gdrive import drive as drive_mod
+from gdrive.__main__ import Agent, utc_stamp
+from gdrive.bus import Approvals
+from gdrive.config import Config
+from gdrive.drive import FOLDER, AuthRejected, Changes, Drive, DriveError, Quota, count, size
+from gdrive.state import State
 
 GB = 1024 ** 3
 ASSISTANT = "123456789012345678"
@@ -453,5 +453,5 @@ def test_status_report_names_are_cleaned(tmp_path):
 
 
 def test_code_helper_collapses_whitespace():
-    from gdrive_agent.__main__ import code
+    from gdrive.__main__ import code
     assert code("a\nb\t c") == "`a b c`"

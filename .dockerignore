@@ -1,5 +1,5 @@
 *
 !requirements.txt
-!gdrive_agent/
+!gdrive/
 **/__pycache__
 **/*.pyc
